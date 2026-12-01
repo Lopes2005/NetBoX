@@ -1,6 +1,7 @@
-# Share only the build inputs for the NetBoX client.
+# Share only the build inputs and public README for the NetBoX client.
 /*
 !/.gitignore
 !/Makefile
+!/README.md
 !/*.c
 !/*.h
