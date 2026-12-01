@@ -1,0 +1,6 @@
+# Share only the build inputs for the NetBoX client.
+/*
+!/.gitignore
+!/Makefile
+!/*.c
+!/*.h
