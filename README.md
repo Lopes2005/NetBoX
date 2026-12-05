@@ -1,9 +1,8 @@
 # NetBoX — Peer-to-Peer File Sharing
 
-NetBoX is a C11 client for a computer networks course at Instituto Superior
-Técnico. It uses a directory server to discover published files and transfers
-files directly between peers. Each running client can serve files while
-processing commands.
+NetBoX is a C11 client for peer-to-peer file sharing. It uses a directory
+server to discover published files and transfers them directly between peers.
+Each running client can serve files while processing commands.
 
 | Connection | Transport | Purpose |
 | --- | --- | --- |
@@ -40,7 +39,7 @@ printf '%s\n' 'Hello, NetBoX!' > demo.txt
 ../../user -m 58010 -n "$DS_IP" -p "$DS_PORT"
 ~~~
 
-Enter the following at its prompt using your own course account credentials.
+Enter the following at its prompt using your directory server credentials.
 Leave this client running.
 
 ~~~text
