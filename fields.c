@@ -44,7 +44,7 @@ int valid_filename(const char *text)
     if (length < 5 || length > NETBOX_FILENAME_MAX)
         return 0;
 
-    /* A validacao tambem garante que o nome nao contem caminhos. */
+    /* Validation also guarantees the filename contains no path components. */
     size_t dot = length - 4;
     if (text[dot] != '.')
         return 0;

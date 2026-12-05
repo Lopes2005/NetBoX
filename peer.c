@@ -27,7 +27,7 @@ static void send_file(int socket, int file, size_t remaining)
     if (tcp_write_all(socket, header, strlen(header), deadline) < 0)
         return;
 
-    /* O tamanho anunciado delimita os dados binarios, mesmo com newlines. */
+    /* The advertised size delimits binary data, including any newlines. */
     unsigned char bytes[8192];
     while (remaining > 0) {
         size_t wanted = remaining < sizeof(bytes) ? remaining : sizeof(bytes);
@@ -35,11 +35,11 @@ static void send_file(int socket, int file, size_t remaining)
         if (got < 0 && errno == EINTR)
             continue;
         if (got <= 0 || tcp_write_all(socket, bytes, (size_t)got, deadline) < 0)
-            return; /* Sem newline final, o cliente rejeita a transferencia. */
+            return; /* The client rejects a transfer without its final newline. */
         remaining -= (size_t)got;
     }
     if (tcp_write_all(socket, "\n", 1, deadline) == 0) {
-        /* O cliente fecha a ligacao depois de ler a resposta. */
+        /* The client closes the connection after reading the response. */
         TcpReader reader = {.fd = socket};
         unsigned char unused;
         tcp_read(&reader, &unused, 1, net_deadline(1000));
@@ -68,7 +68,7 @@ static void handle_upload(ShareStore *shares, int fd)
         send_reply(fd, "RGT NOK\n");
         return;
     }
-    /* A abertura autoriza este envio. REM/LOU impedem os proximos pedidos. */
+    /* Opening authorizes this transfer. REM and LOU prevent subsequent requests. */
     send_file(fd, file, size);
     close(file);
 }
@@ -80,7 +80,7 @@ static void *serve_peers(void *arg)
     int stop = server->stop_pipe[0], listener = server->listener;
     int max_fd = stop > listener ? stop : listener;
     for (;;) {
-        /* O mesmo padrao select das aulas: reconstruir o conjunto em cada volta. */
+        /* Rebuild the descriptor set on each iteration because select modifies it. */
         fd_set ready;
         FD_ZERO(&ready);
         FD_SET(stop, &ready);
@@ -88,19 +88,19 @@ static void *serve_peers(void *arg)
         if (select(max_fd + 1, &ready, NULL, NULL, NULL) < 0) {
             if (errno == EINTR)
                 continue;
-            perror("Erro: select do servidor TCP");
+            perror("Error waiting on TCP server descriptors");
             break;
         }
         if (FD_ISSET(stop, &ready))
             break;
 
         int client = accept(listener, NULL, NULL);
-        /* Outra thread pode ter atendido primeiro a mesma prontidao. */
+        /* Another thread may have handled the same readiness event first. */
         if (client < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ||
                 errno == ECONNABORTED)
                 continue;
-            perror("Erro: accept do servidor TCP");
+            perror("Error accepting a peer connection");
             break;
         }
         if (net_nonblocking(client) < 0) {
@@ -128,7 +128,7 @@ static void *serve_peers(void *arg)
 
 void peer_stop(PeerServer *server)
 {
-    /* EOF no pipe acorda select; shutdown acorda as ligacoes em curso. */
+    /* EOF on the pipe wakes select. Shutdown wakes active connections. */
     pthread_mutex_lock(&server->lock);
     server->stopping = 1;
     close(server->stop_pipe[1]);
@@ -185,7 +185,7 @@ static int read_download_header(TcpReader *reader, size_t *size, long long deadl
     char opcode[4], status[4], length[9];
     int sep = tcp_read_field(reader, opcode, sizeof(opcode), deadline);
     if (sep == '\n' && reader->start == reader->end && strcmp(opcode, "ERR") == 0) {
-        printf("Erro: o peer nao reconheceu o pedido GET.\n");
+        printf("Error: the peer did not recognize the GET request.\n");
         return 0;
     }
     if (sep != ' ' || strcmp(opcode, "RGT") != 0)
@@ -193,11 +193,11 @@ static int read_download_header(TcpReader *reader, size_t *size, long long deadl
     sep = tcp_read_field(reader, status, sizeof(status), deadline);
     if (sep == '\n' && reader->start == reader->end) {
         if (strcmp(status, "NOK") == 0) {
-            printf("Erro: ficheiro indisponivel no peer.\n");
+            printf("Error: the file is unavailable on the peer.\n");
             return 0;
         }
         if (strcmp(status, "ERR") == 0) {
-            printf("Erro: o peer rejeitou o pedido GET.\n");
+            printf("Error: the peer rejected the GET request.\n");
             return 0;
         }
     }
@@ -229,17 +229,17 @@ int peer_download(const char *ip, const char *port, const char *filename)
 {
     struct stat existing;
     if (lstat(filename, &existing) == 0) {
-        printf("Erro: %s ja existe neste diretorio.\n", filename);
+        printf("Error: %s already exists in this directory.\n", filename);
         return -1;
     }
     if (errno != ENOENT) {
-        perror("Erro: destino local");
+        perror("Error checking the local destination");
         return -1;
     }
     long long deadline = net_deadline(TRANSFER_TIMEOUT);
     int socket = deadline < 0 ? -1 : tcp_connect(ip, port, deadline);
     if (socket < 0) {
-        perror("Erro: ligar ao peer");
+        perror("Error connecting to the peer");
         return -1;
     }
     char request[32];
@@ -250,7 +250,7 @@ int peer_download(const char *ip, const char *port, const char *filename)
         ? -1 : read_download_header(&reader, &size, deadline);
     if (status <= 0) {
         if (status < 0)
-            printf("Erro: resposta GET invalida, incompleta ou sem resposta.\n");
+            printf("Error: invalid, incomplete or missing GET response.\n");
         close(socket);
         return -1;
     }
@@ -258,7 +258,7 @@ int peer_download(const char *ip, const char *port, const char *filename)
     char temporary[] = ".netbox-download-XXXXXX";
     int fd = mkstemp(temporary);
     if (fd < 0) {
-        perror("Erro: criar ficheiro temporario");
+        perror("Error creating a temporary file");
         close(socket);
         return -1;
     }
@@ -273,13 +273,13 @@ int peer_download(const char *ip, const char *port, const char *filename)
     }
     close(socket);
     if (result < 0) {
-        printf("Erro: transferencia invalida, incompleta ou falha ao guardar.\n");
+        printf("Error: invalid or incomplete transfer, or failed to save the file.\n");
     } else if (link(temporary, filename) < 0) {
-        /* link cria o nome final de uma vez e nunca substitui um ficheiro. */
-        perror("Erro: guardar ficheiro recebido");
+        /* link creates the final name atomically without replacing a file. */
+        perror("Error saving the received file");
         result = -1;
     } else {
-        printf("Download concluido: %s (%zu bytes), no diretorio atual.\n", filename, size);
+        printf("Downloaded %s (%zu bytes) to the current directory.\n", filename, size);
     }
     unlink(temporary);
     return result;

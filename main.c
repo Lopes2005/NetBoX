@@ -33,7 +33,7 @@ static const struct {
 
 static void usage(const char *program)
 {
-    fprintf(stderr, "Uso: %s -m peerport [-n DSIP] [-p DSport]\n", program);
+    fprintf(stderr, "Usage: %s -m peerport [-n DSIP] [-p DSport]\n", program);
 }
 
 static int parse_options(int argc, char **argv, UserSession *session)
@@ -46,19 +46,19 @@ static int parse_options(int argc, char **argv, UserSession *session)
         switch (option) {
         case 'm':
             if (!parse_port(optarg, session->peerport)) {
-                fprintf(stderr, "Erro: peerport deve estar entre 1 e 65535.\n");
+                fprintf(stderr, "Error: peer port must be between 1 and 65535.\n");
                 return 0;
             }
             break;
         case 'p':
             if (!parse_port(optarg, session->ds_port)) {
-                fprintf(stderr, "Erro: DSport deve estar entre 1 e 65535.\n");
+                fprintf(stderr, "Error: directory server port must be between 1 and 65535.\n");
                 return 0;
             }
             break;
         case 'n':
             if (inet_pton(AF_INET, optarg, &address) != 1) {
-                fprintf(stderr, "Erro: DSIP deve ser um endereco IPv4 valido.\n");
+                fprintf(stderr, "Error: directory server address must be valid IPv4.\n");
                 return 0;
             }
             strcpy(session->ds_ip, optarg);
@@ -83,7 +83,7 @@ static int dispatch(UserSession *session, const char *fields[], size_t count)
         if (strcmp(fields[0], commands[i].name) != 0)
             continue;
         if (count != commands[i].fields) {
-            printf("Uso: %s\n", commands[i].usage);
+            printf("Usage: %s\n", commands[i].usage);
             return 0;
         }
         switch (commands[i].command) {
@@ -98,14 +98,14 @@ static int dispatch(UserSession *session, const char *fields[], size_t count)
         case GET: handle_get(session, fields[1]); break;
         case EXIT:
             if (session->logged_in)
-                printf("Faz logout antes de sair.\n");
+                printf("Log out before exiting.\n");
             else
                 return 1;
             break;
         }
         return 0;
     }
-    printf("Comando desconhecido. Comandos:");
+    printf("Unknown command. Commands:");
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i)
         printf(" %s", commands[i].name);
     putchar('\n');
@@ -120,15 +120,15 @@ static int run_cli(UserSession *session)
         fflush(stdout);
         if (!fgets(line, sizeof(line), stdin)) {
             if (ferror(stdin))
-                perror("Erro ao ler o comando");
+                perror("Error reading command");
             if (session->logged_in)
-                fprintf(stderr, "Entrada terminada: a sessao no DS nao foi encerrada.\n");
+                fprintf(stderr, "Input closed before the directory server session ended.\n");
             return ferror(stdin) || session->logged_in ? EXIT_FAILURE : EXIT_SUCCESS;
         }
         if (strlen(line) == sizeof(line) - 1 && !strchr(line, '\n')) {
             int next;
             while ((next = getchar()) != '\n' && next != EOF) {}
-            printf("Erro: comando demasiado longo.\n");
+            printf("Error: command is too long.\n");
             continue;
         }
         const char *fields[4];
@@ -149,27 +149,27 @@ int main(int argc, char **argv)
     if (!parse_options(argc, argv, &session))
         return EXIT_FAILURE;
 
-    /* Uma ligacao TCP fechada deve produzir EPIPE em vez de matar o processo. */
+    /* A closed TCP connection should cause EPIPE instead of terminating the process. */
     struct sigaction action = {.sa_handler = SIG_IGN};
     sigemptyset(&action.sa_mask);
     if (sigaction(SIGPIPE, &action, NULL) < 0) {
-        perror("Erro: configurar SIGPIPE");
+        perror("Error configuring SIGPIPE");
         return EXIT_FAILURE;
     }
     if (shares_init(&shares) != 0) {
-        fprintf(stderr, "Erro: inicializar publicacoes locais.\n");
+        fprintf(stderr, "Error initializing local publications.\n");
         return EXIT_FAILURE;
     }
     PeerServer server;
     if (peer_start(&server, &shares, session.peerport) < 0) {
-        perror("Erro: abrir servidor TCP de peers");
+        perror("Error starting the peer TCP server");
         shares_destroy(&shares);
         return EXIT_FAILURE;
     }
 
-    printf("NetBoX - DS: %s:%s | Porto TCP de peers: %s\n",
+    printf("NetBoX - DS: %s:%s | Peer TCP port: %s\n",
            session.ds_ip, session.ds_port, session.peerport);
-    /* Os comandos usam a sessao em serie; o servidor vive na sua propria thread. */
+    /* Commands use the session sequentially. The server runs on its own thread. */
     int result = run_cli(&session);
     peer_stop(&server);
     shares_destroy(&shares);

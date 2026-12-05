@@ -26,7 +26,7 @@ int send_and_receive_udp(const char *ip, const char *port,
     hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
     error = getaddrinfo(ip, port, &hints, &res);
     if (error != 0) {
-        fprintf(stderr, "Erro no endereco do DS: %s\n", gai_strerror(error));
+        fprintf(stderr, "Directory server address error: %s\n", gai_strerror(error));
         return -1;
     }
     fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -45,14 +45,14 @@ int send_and_receive_udp(const char *ip, const char *port,
         goto done;
     }
     if ((size_t)n != out_len) {
-        fprintf(stderr, "Erro: pedido UDP incompleto.\n");
+        fprintf(stderr, "Error: incomplete UDP request.\n");
         goto done;
     }
-    /* Ler ate ao limite permite rejeitar datagramas demasiado longos. */
+    /* Read up to the limit to detect oversized datagrams. */
     n = recvfrom(fd, msg_in, max_len, 0, (struct sockaddr *)&sender, &sender_len);
     if (n == -1) {
         if (errno == EAGAIN || errno == EWOULDBLOCK)
-            fprintf(stderr, "Erro: DS sem resposta em 3 segundos; resultado do pedido desconhecido.\n");
+            fprintf(stderr, "Error: no directory server response within 3 seconds. Request outcome unknown.\n");
         else perror("recvfrom");
         goto done;
     }
@@ -60,11 +60,11 @@ int send_and_receive_udp(const char *ip, const char *port,
     if (sender_len != sizeof(sender) || sender.sin_family != AF_INET ||
         sender.sin_port != expected->sin_port ||
         sender.sin_addr.s_addr != expected->sin_addr.s_addr) {
-        fprintf(stderr, "Erro: resposta recebida de uma origem diferente do DS.\n");
+        fprintf(stderr, "Error: response came from an unexpected sender.\n");
         goto done;
     }
     if (n == 0 || (size_t)n >= max_len || memchr(msg_in, '\0', (size_t)n) != NULL) {
-        fprintf(stderr, "Erro: resposta UDP invalida.\n");
+        fprintf(stderr, "Error: invalid UDP response.\n");
         goto done;
     }
     msg_in[n] = '\0';

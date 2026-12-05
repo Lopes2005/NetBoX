@@ -32,7 +32,7 @@ void shares_destroy(ShareStore *store)
     pthread_mutex_destroy(&store->lock);
 }
 
-/* Com name nulo, retirar todos os registos do UID indicado. */
+/* A null name removes all entries for the given UID. */
 static void remove_files(ShareStore *store, const char *uid, const char *name)
 {
     SharedFile **link = &store->files;
@@ -150,7 +150,7 @@ int shares_open(ShareStore *store, const char *filename, size_t *size)
     for (SharedFile *file = store->files; store->serving && file; file = file->next) {
         if (strcmp(file->uid, store->uid) != 0 || strcmp(file->name, filename) != 0)
             continue;
-        /* GET usa este descritor. Um ficheiro substituido requer novo PUB. */
+        /* GET uses this descriptor. A replacement file requires a new PUB. */
         struct stat info;
         fd = open_resource(filename, &info);
         if (fd >= 0 && !same_file(&file->identity, &info)) {

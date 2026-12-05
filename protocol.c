@@ -16,7 +16,7 @@ static void clear_session(UserSession *sess) {
     memset(sess->password, 0, sizeof(sess->password));
 }
 
-/* Comparar a mensagem inteira, incluindo espacos e newline obrigatorios. */
+/* Compare the entire message, including required spaces and the final newline. */
 static int reply_is(const char *reply, const char *opcode, const char *status) {
     char expected[16];
     snprintf(expected, sizeof(expected), "%s %s\n", opcode, status);
@@ -25,21 +25,21 @@ static int reply_is(const char *reply, const char *opcode, const char *status) {
 
 static void report_error(const char *reply, const char *opcode) {
     if (reply_is(reply, opcode, "ERR"))
-        printf("Erro: o DS rejeitou a sintaxe ou os parametros do pedido.\n");
+        printf("Error: the directory server rejected the request syntax or parameters.\n");
     else if (strcmp(reply, "ERR\n") == 0)
-        printf("Erro: o DS nao reconheceu a mensagem de protocolo.\n");
+        printf("Error: the directory server did not recognize the protocol message.\n");
     else
-        printf("Erro: resposta do DS invalida ou inesperada; operacao nao confirmada.\n");
+        printf("Error: invalid or unexpected directory server reply. Operation unconfirmed.\n");
 }
 
 void handle_login(UserSession *sess, const char *uid, const char *password) {
     char request[128], reply[128];
     if (sess->logged_in) {
-        printf("Ja tens sessao iniciada com o UID %s.\n", sess->uid);
+        printf("Already signed in as UID %s.\n", sess->uid);
         return;
     }
     if (!valid_uid(uid) || !valid_password(password)) {
-        printf("Erro: UID deve ter 6 digitos e password 8 caracteres ASCII alfanumericos.\n");
+        printf("Error: UID must have 6 digits and password must have 8 ASCII alphanumeric characters.\n");
         return;
     }
     snprintf(request, sizeof(request), "LIN %s %s %s\n", uid, password, sess->peerport);
@@ -52,67 +52,67 @@ void handle_login(UserSession *sess, const char *uid, const char *password) {
         strcpy(sess->password, password);
         shares_activate(sess->shares, uid, registered);
         if (registered)
-            printf("Novo utilizador registado e login bem-sucedido.\n");
-        else printf("Login bem-sucedido.\n");
+            printf("Registered a new user and signed in.\n");
+        else printf("Signed in.\n");
     } else if (reply_is(reply, "RLI", "NOK")) {
-        printf("Erro: password incorreta.\n");
+        printf("Error: incorrect password.\n");
     } else report_error(reply, "RLI");
 }
 
 void handle_logout(UserSession *sess) {
     char request[128], reply[128];
     if (!sess->logged_in) {
-        printf("Erro: nao estas autenticado. Faz login primeiro.\n");
+        printf("Error: sign in first.\n");
         return;
     }
-    /* A partilha fica suspensa mesmo que se perca a resposta ao logout. */
+    /* Sharing stays suspended even if the sign-out reply is lost. */
     shares_pause(sess->shares);
-    printf("Partilha local suspensa.\n");
+    printf("Local sharing suspended.\n");
     snprintf(request, sizeof(request), "LOU %s %s\n", sess->uid, sess->password);
     if (send_and_receive_udp(sess->ds_ip, sess->ds_port, request, reply, sizeof(reply)) < 0) {
-        printf("Logout no DS nao confirmado. Podes repetir logout.\n");
+        printf("Directory server sign-out unconfirmed. You can retry logout.\n");
         return;
     }
     if (reply_is(reply, "RLO", "OK")) {
         clear_session(sess); 
-        printf("Logout efetuado com sucesso.\n");
+        printf("Signed out.\n");
     } else if (reply_is(reply, "RLO", "NLG")) {
         clear_session(sess);
-        printf("Erro: utilizador nao estava autenticado no DS.\n");
+        printf("Error: the directory server had no active session for this user.\n");
     } else if (reply_is(reply, "RLO", "UNR")) {
         clear_session(sess);
-        printf("Erro: utilizador desconhecido (nao registado no DS).\n");
+        printf("Error: user is not registered with the directory server.\n");
     } else if (reply_is(reply, "RLO", "WRP")) {
-        printf("Erro: password incorreta; logout nao efetuado.\n");
+        printf("Error: incorrect password. Sign-out failed.\n");
     } else report_error(reply, "RLO");
 }
 
 void handle_unregister(UserSession *sess) {
     char request[128], reply[128];
     if (!sess->logged_in) {
-        printf("Erro: nao estas autenticado. Faz login primeiro.\n");
+        printf("Error: sign in first.\n");
         return;
     }
     shares_pause(sess->shares);
-    printf("Partilha local suspensa.\n");
+    printf("Local sharing suspended.\n");
     snprintf(request, sizeof(request), "UNR %s %s\n", sess->uid, sess->password);
     if (send_and_receive_udp(sess->ds_ip, sess->ds_port, request, reply, sizeof(reply)) < 0) {
-        printf("Desregisto no DS nao confirmado. Podes repetir unregister.\n");
+        printf("Account removal unconfirmed. You can retry unregister.\n");
         return;
     }
     if (reply_is(reply, "RUR", "OK")) {
         shares_forget(sess->shares);
         clear_session(sess);
-        printf("Utilizador desregistado e logout efetuado com sucesso.\n");
+        printf("Removed the account and signed out.\n");
     } else if (reply_is(reply, "RUR", "NOK")) {
         clear_session(sess);
-        printf("Erro: utilizador nao estava autenticado; desregisto nao efetuado.\n");
+        printf("Error: user was not signed in. Account was not removed.\n");
     } else if (reply_is(reply, "RUR", "UNR")) {
         shares_forget(sess->shares);
         clear_session(sess);
-        printf("Erro: utilizador desconhecido (nao registado no DS).\n");
+        printf("Error: user is not registered with the directory server.\n");
     } else if (reply_is(reply, "RUR", "WRP")) {
-        printf("Erro: password incorreta; desregisto nao efetuado.\n");
+        printf("Error: incorrect password. Account was not removed.\n");
     } else report_error(reply, "RUR");
 }
 
@@ -122,21 +122,21 @@ void handle_publish(UserSession *sess, const char *filename, const char *label) 
     int length;
 
     if (!sess->logged_in) {
-        printf("Erro: nao estas autenticado. Faz login primeiro.\n");
+        printf("Error: sign in first.\n");
         return;
     }
     if (!valid_filename(filename)) {
-        printf("Erro: filename invalido (maximo 24 caracteres, extensao de 3 caracteres).\n");
+        printf("Error: invalid filename (at most 24 characters with a 3-character extension).\n");
         return;
     }
     if (!valid_label(label)) {
-        printf("Erro: label invalida (1-20 caracteres ASCII: letras, digitos, - ou _).\n");
+        printf("Error: invalid label (1–20 ASCII letters, digits, hyphens or underscores).\n");
         return;
     }
 
     SharedFile *file = shares_prepare(filename, &size);
     if (!file) {
-        perror("Erro: preparar recurso local");
+        perror("Error preparing the local file");
         return;
     }
 
@@ -146,32 +146,32 @@ void handle_publish(UserSession *sess, const char *filename, const char *label) 
                       size, label);
     if (length < 0 || (size_t)length >= sizeof(request)) {
         free(file);
-        printf("Erro: nao foi possivel construir o pedido PUB.\n");
+        printf("Error: could not build the PUB request.\n");
         return;
     }
     if (send_and_receive_udp(sess->ds_ip, sess->ds_port,
                              request, reply, sizeof(reply)) < 0) {
         free(file);
-        printf("Publicacao no DS nao confirmada.\n");
+        printf("Directory server publication unconfirmed.\n");
         return;
     }
 
     if (reply_is(reply, "RPB", "OK")) {
         shares_confirm(sess->shares, file);
-        printf("Publicacao efetuada com sucesso.\n");
+        printf("File published.\n");
         return;
     }
     free(file);
     if (reply_is(reply, "RPB", "NOK"))
-        printf("Erro: o DS nao conseguiu publicar o recurso.\n");
+        printf("Error: the directory server could not publish the file.\n");
     else if (reply_is(reply, "RPB", "NLG")) {
         clear_session(sess);
-        printf("Erro: utilizador sem sessao iniciada no DS.\n");
+        printf("Error: the user has no active directory server session.\n");
     } else if (reply_is(reply, "RPB", "UNR")) {
         clear_session(sess);
-        printf("Erro: utilizador nao registado no DS.\n");
+        printf("Error: user is not registered with the directory server.\n");
     } else if (reply_is(reply, "RPB", "WRP"))
-        printf("Erro: password incorreta.\n");
+        printf("Error: incorrect password.\n");
     else
         report_error(reply, "RPB");
 }
@@ -181,46 +181,46 @@ void handle_remove(UserSession *sess, const char *filename) {
     int length;
 
     if (!sess->logged_in) {
-        printf("Erro: nao estas autenticado. Faz login primeiro.\n");
+        printf("Error: sign in first.\n");
         return;
     }
     if (!valid_filename(filename)) {
-        printf("Erro: filename invalido (maximo 24 caracteres, extensao de 3 caracteres).\n");
+        printf("Error: invalid filename (at most 24 characters with a 3-character extension).\n");
         return;
     }
 
-    /* A retirada local nao depende do disco nem da resposta UDP. */
+    /* Local withdrawal is independent of disk state and the UDP reply. */
     length = snprintf(request, sizeof(request), "REM %s %s %s\n",
                       sess->uid, sess->password, filename);
     if (length < 0 || (size_t)length >= sizeof(request)) {
-        printf("Erro: nao foi possivel construir o pedido REM.\n");
+        printf("Error: could not build the REM request.\n");
         return;
     }
     shares_remove(sess->shares, filename);
-    printf("Recurso indisponivel localmente.\n");
+    printf("File unavailable for local sharing.\n");
     if (send_and_receive_udp(sess->ds_ip, sess->ds_port,
                              request, reply, sizeof(reply)) < 0) {
-        printf("Remocao no DS nao confirmada. Podes repetir remove.\n");
+        printf("Directory server removal unconfirmed. You can retry remove.\n");
         return;
     }
 
     if (reply_is(reply, "RRM", "OK")) {
-        printf("Recurso removido com sucesso.\n");
+        printf("Publication removed.\n");
     } else if (reply_is(reply, "RRM", "NOK")) {
-        printf("Erro: recurso nao publicado por este utilizador.\n");
+        printf("Error: this user did not publish the file.\n");
     } else if (reply_is(reply, "RRM", "NLG")) {
         clear_session(sess);
-        printf("Erro: utilizador sem sessao iniciada no DS.\n");
+        printf("Error: the user has no active directory server session.\n");
     } else if (reply_is(reply, "RRM", "UNR")) {
         clear_session(sess);
-        printf("Erro: utilizador nao registado no DS.\n");
+        printf("Error: user is not registered with the directory server.\n");
     } else if (reply_is(reply, "RRM", "WRP"))
-        printf("Erro: password incorreta.\n");
+        printf("Error: incorrect password.\n");
     else
         report_error(reply, "RRM");
 }
 
-/* Primeiro verificar a linha; depois trocar os separadores por NUL. */
+/* Validate the line first, then replace separators with NUL. */
 static size_t split_reply(char *reply)
 {
     size_t length = strlen(reply);
@@ -243,7 +243,7 @@ static size_t split_reply(char *reply)
     return count;
 }
 
-/* Usar apenas depois de validar o numero de campos. */
+/* Use only after validating the field count. */
 static char *take_field(char **cursor)
 {
     char *field = *cursor;
@@ -254,12 +254,12 @@ static char *take_field(char **cursor)
 void handle_list(UserSession *sess)
 {
     enum { MAX_NAMES = 50 };
-    /* RLS OK + nome e espaco por entrada + newline + NUL. */
+    /* RLS OK plus a name and space per entry, a newline and NUL. */
     char reply[8 + MAX_NAMES * (1 + NETBOX_FILENAME_MAX)];
     if (send_and_receive_udp(sess->ds_ip, sess->ds_port, "LST\n", reply, sizeof(reply)) < 0)
         return;
     if (reply_is(reply, "RLS", "NOK")) {
-        printf("Nao existem recursos publicados.\n");
+        printf("No published files.\n");
         return;
     }
     if (strncmp(reply, "RLS OK ", 7) != 0) {
@@ -280,12 +280,12 @@ void handle_list(UserSession *sess)
             if (strcmp(names[i], names[j]) == 0)
                 goto invalid;
     }
-    printf("Recursos publicados (%zu):\n", count);
+    printf("Published files (%zu):\n", count);
     for (size_t i = 0; i < count; ++i)
         printf("  %s\n", names[i]);
     return;
 invalid:
-    printf("Erro: lista do DS invalida ou inesperada.\n");
+    printf("Error: invalid or unexpected file list from the directory server.\n");
 }
 
 typedef struct {
@@ -319,7 +319,7 @@ static char *query_versions(UserSession *sess, const char *filename, size_t *cou
     if (send_and_receive_tcp(sess->ds_ip, sess->ds_port, request, &reply) < 0)
         return NULL;
     if (reply_is(reply, "RVR", "NOK")) {
-        printf("Nao existem versoes para %s.\n", filename);
+        printf("No versions found for %s.\n", filename);
     } else if (strncmp(reply, "RVR OK ", 7) != 0) {
         report_error(reply, "RVR");
     } else {
@@ -336,12 +336,12 @@ static char *query_versions(UserSession *sess, const char *filename, size_t *cou
                 (!available(&item) && strcmp(item.status, "NAV") != 0))
                 goto invalid;
         }
-        return reply; /* Uma so alocacao. Os campos estao na linha recebida. */
+        return reply; /* Single allocation. The fields point into the received line. */
     }
     free(reply);
     return NULL;
 invalid:
-    printf("Erro: lista de versoes do DS invalida ou inesperada.\n");
+    printf("Error: invalid or unexpected version list from the directory server.\n");
     free(reply);
     return NULL;
 }
@@ -349,15 +349,15 @@ invalid:
 void handle_versions(UserSession *sess, const char *filename)
 {
     if (!valid_filename(filename)) {
-        printf("Erro: filename invalido.\n");
+        printf("Error: invalid filename.\n");
         return;
     }
     size_t count;
     char *reply = query_versions(sess, filename, &count);
     if (!reply)
         return;
-    printf("Versoes de %s (%zu):\n", filename, count);
-    printf("UID     Tamanho(bytes)  Label                 Publicacao  Disponibilidade\n");
+    printf("Versions of %s (%zu):\n", filename, count);
+    printf("UID     Size (bytes)    Label                 Published   Availability\n");
     char *cursor = reply + 7;
     for (size_t i = 0; i < count; ++i) {
         Version item = take_version(&cursor);
@@ -372,7 +372,7 @@ typedef struct {
     char port[6];
 } PeerAddress;
 
-/* WHR confirma se o anuncio e a sessao continuam disponiveis. */
+/* WHR checks whether the publication and session are still available. */
 static int query_peer(UserSession *sess, const char *filename, const char *uid, PeerAddress *peer)
 {
     char request[48], reply[128];
@@ -394,14 +394,14 @@ static int query_peer(UserSession *sess, const char *filename, const char *uid, 
             return 1;
         }
     }
-    printf("Erro: localizacao do peer invalida.\n");
+    printf("Error: invalid peer location.\n");
     return -1;
 }
 
 void handle_where(UserSession *sess, const char *filename, const char *uid)
 {
     if (!valid_filename(filename) || !valid_uid(uid)) {
-        printf("Erro: filename ou UID invalido.\n");
+        printf("Error: invalid filename or UID.\n");
         return;
     }
     PeerAddress peer;
@@ -409,17 +409,17 @@ void handle_where(UserSession *sess, const char *filename, const char *uid)
     if (status > 0) {
         strcpy(sess->selected_file, filename);
         strcpy(sess->selected_uid, uid);
-        printf("Peer %s para %s: %s:%s (selecionado para get).\n",
+        printf("Peer %s for %s: %s:%s (selected for get).\n",
                uid, filename, peer.ip, peer.port);
     } else if (status == 0) {
-        printf("O peer %s nao esta disponivel para %s.\n", uid, filename);
+        printf("Peer %s is unavailable for %s.\n", uid, filename);
     }
 }
 
 void handle_get(UserSession *sess, const char *filename)
 {
     if (!valid_filename(filename)) {
-        printf("Erro: filename invalido.\n");
+        printf("Error: invalid filename.\n");
         return;
     }
     char uid[7] = "";
@@ -445,7 +445,7 @@ void handle_get(UserSession *sess, const char *filename)
     if (status > 0)
         peer_download(peer.ip, peer.port, filename);
     else if (status == 0)
-        printf("Nao existe um peer disponivel para %s. Consulta versions e usa where para escolher.\n",
+        printf("No peer available for %s. Use versions to list peers and where to choose one.\n",
                filename);
 }
 

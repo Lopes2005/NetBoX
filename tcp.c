@@ -32,7 +32,7 @@ int net_nonblocking(int fd)
     return flags < 0 ? -1 : fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 
-/* Um prazo total impede que uma troca fique presa com chegadas lentas. */
+/* An overall deadline bounds the exchange even when data arrives slowly. */
 static int wait_socket(int fd, int writing, long long deadline)
 {
     if (fd < 0 || fd >= FD_SETSIZE) {
@@ -55,7 +55,7 @@ static int wait_socket(int fd, int writing, long long deadline)
         int ready = select(fd + 1, writing ? NULL : &watched,
                            writing ? &watched : NULL, NULL, &timeout);
         if (ready > 0)
-            return 0; /* read, write ou SO_ERROR interpretam HUP/ERR. */
+            return 0; /* read, write or SO_ERROR handles HUP/ERR. */
         if (ready == 0) {
             errno = ETIMEDOUT;
             return -1;
@@ -105,7 +105,7 @@ int tcp_connect(const char *ip, const char *port, long long deadline)
         return fd;
     if (errno != EINPROGRESS || wait_socket(fd, 1, deadline) < 0)
         return close_on_error(fd);
-    /* Um socket pronto para escrita tambem pode ter falhado no connect. */
+    /* A writable socket can also indicate a failed connection attempt. */
     int error;
     socklen_t length = sizeof(error);
     if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) < 0)
@@ -159,7 +159,7 @@ ssize_t tcp_read(TcpReader *reader, void *data, size_t size, long long deadline)
 {
     if (size == 0)
         return 0;
-    /* A mesma leitura pode trazer o fim do cabecalho e o inicio do ficheiro. */
+    /* One read may contain the end of the header and the start of the file. */
     while (reader->start == reader->end) {
         if (wait_socket(reader->fd, 0, deadline) < 0)
             return -1;
@@ -258,13 +258,13 @@ invalid:
 int send_and_receive_tcp(const char *ip, const char *port,
                          const char *request, char **reply)
 {
-    /* Limite de memoria do cliente, sem usar o limite de 50 nomes de RLS. */
+    /* Client memory limit, independent of the 50-name RLS limit. */
     const size_t max_reply = 4 * 1024 * 1024;
     long long deadline = net_deadline(5000);
     *reply = NULL;
     int fd = deadline < 0 ? -1 : tcp_connect(ip, port, deadline);
     if (fd < 0) {
-        perror("Erro: comunicacao TCP com o DS");
+        perror("Error communicating with the directory server over TCP");
         return -1;
     }
     TcpReader reader = {.fd = fd};
@@ -272,7 +272,7 @@ int send_and_receive_tcp(const char *ip, const char *port,
     if (result == 0)
         result = tcp_read_line(&reader, reply, max_reply, deadline);
     if (result < 0)
-        perror("Erro: comunicacao TCP com o DS");
+        perror("Error communicating with the directory server over TCP");
     close(fd);
     return result;
 }

@@ -18,7 +18,7 @@ void shares_destroy(ShareStore *store);
 void shares_activate(ShareStore *store, const char *uid, int new_registration);
 void shares_pause(ShareStore *store);
 void shares_deactivate(ShareStore *store);
-/* Preparar nao altera a partilha. Confirmar transfere a propriedade do registo. */
+/* Preparing leaves the share store intact. Committing transfers ownership of the entry. */
 SharedFile *shares_prepare(const char *filename, size_t *size);
 void shares_confirm(ShareStore *store, SharedFile *file);
 void shares_remove(ShareStore *store, const char *filename);
