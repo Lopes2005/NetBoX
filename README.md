@@ -1,68 +1,71 @@
-# NetBoX
+# NetBoX — Peer-to-Peer File Sharing
 
-Cliente P2P de partilha de ficheiros, escrito em C11 para Linux. Cada instância pode descarregar ficheiros e servir pedidos de outros clientes em simultâneo.
+NetBoX is a C11 client for a computer networks course at Instituto Superior
+Técnico. It uses a directory server to discover published files and transfers
+files directly between peers. Each running client can serve files while
+processing commands.
 
-| Ligação | Transporte | Operações |
+| Connection | Transport | Purpose |
 | --- | --- | --- |
-| Cliente ↔ servidor de diretório (DS) | UDP | Sessão, publicação, listagem e localização de pares |
-| Cliente ↔ DS | TCP | Consulta de versões (`VRS`/`RVR`) |
-| Cliente ↔ cliente | TCP | Transferência direta (`GET`/`RGT`) |
+| Client to directory server | UDP | Sign in, publish, list and locate peers |
+| Client to directory server | TCP | Look up file versions |
+| Client to client | TCP | Transfer file contents |
 
-O DS guarda os anúncios. Na transferência, o recetor lê o cabeçalho, recebe o número de bytes indicado e valida o terminador da mensagem.
+## Build and smoke test
 
-## Compilar
+On Linux or WSL, install GCC and Make, then run the following from the repository root.
 
-Requisitos de compilação em Linux ou WSL — `gcc` e `make`.
-
-```sh
-git clone https://github.com/Lopes2005/NetBoX.git
-cd NetBoX
+~~~sh
 make
-```
+printf 'exit\n' | ./user -m 58010 -n 127.0.0.1
+~~~
 
-| Opção | Valor |
-| --- | --- |
-| `-m` | Porto TCP local anunciado ao DS. É obrigatório. |
-| `-n` | Endereço IPv4 do DS. Por omissão, `193.136.138.142`. |
-| `-p` | Porto UDP e TCP do DS. Por omissão, `59000`. |
+This starts and exits a local client without requiring a directory server.
+Choose a different port if 58010 is occupied. Run make clean to remove build
+artifacts and use a clean checkout before diagnosing build problems.
 
-## Publicar e descarregar
+## Share a file between two clients
 
-O exemplo parte da pasta `NetBoX` em dois terminais. Usa o mesmo DS nas duas instâncias. O recetor tem de conseguir ligar-se ao endereço e porto anunciados pelo publicador.
+Use a reachable NetBoX directory server and separate working directories for
+the publisher and receiver. In the commands below, DS_IP is the server's IPv4
+address and DS_PORT is its port. The receiver must be able to reach the TCP
+port advertised by the publisher.
 
-1. **Publicador.** Num terminal, cria um ficheiro de exemplo e arranca o cliente no porto `58010`.
+From the repository root, start the publisher in the first terminal.
 
-   ```sh
-   mkdir -p demo/publicador
-   cd demo/publicador
-   printf '%s\n' 'Olá, NetBoX!' > demo.txt
-   ../../user -m 58010
-   ```
+~~~sh
+mkdir -p demo/publisher
+cd demo/publisher
+printf '%s\n' 'Hello, NetBoX!' > demo.txt
+../../user -m 58010 -n "$DS_IP" -p "$DS_PORT"
+~~~
 
-   No prompt `>`, substitui `UID` e `PASSWORD` pelas tuas credenciais. Mantém o processo aberto.
+Enter the following at its prompt using your own course account credentials.
+Leave this client running.
 
-   ```text
-   login UID PASSWORD
-   publish demo.txt notas
-   ```
+~~~text
+login UID PASSWORD
+publish demo.txt example
+~~~
 
-2. **Recetor.** No outro terminal, arranca o cliente num diretório separado e no porto `58011`.
+From the repository root in another terminal, launch the receiver.
 
-   ```sh
-   mkdir -p demo/recetor
-   cd demo/recetor
-   ../../user -m 58011
-   ```
+~~~sh
+mkdir -p demo/receiver
+cd demo/receiver
+../../user -m 58011 -n "$DS_IP" -p "$DS_PORT"
+~~~
 
-   No prompt `>`, usa `versions` para identificar um publicador marcado como `AVL` (disponível) e usa esse `UID` em `where`.
+List the versions, choose an available publisher UID and download the file.
 
-   ```text
-   list
-   versions demo.txt
-   where demo.txt UID
-   get demo.txt
-   ```
+~~~text
+list
+versions demo.txt
+where demo.txt PUBLISHER_UID
+get demo.txt
+~~~
 
-O recetor pode consultar e descarregar sem iniciar sessão. `get` guarda no diretório de trabalho e recusa substituir um ficheiro existente. Se saltares `where`, `get` tenta o primeiro publicador marcado como disponível.
-
-`remove demo.txt` retira o anúncio e preserva o ficheiro local. Usa `logout` antes de `exit`. `unregister` elimina o registo do utilizador no DS. Volta a publicar os ficheiros após reiniciar o publicador.
+Downloads are saved in the current directory and refuse to overwrite existing
+files. The receipt of file bytes is bounded by the advertised size and a final
+protocol terminator. Use remove to withdraw a publication and log out before
+exiting an authenticated session.
